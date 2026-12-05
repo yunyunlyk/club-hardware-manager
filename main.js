@@ -119,7 +119,7 @@ class ClubHardwareManagerPlugin extends Plugin {
 
     this.statusBar = this.addStatusBarItem();
     this.statusBar.addClass("mod-clickable");
-    this.statusBar.addEventListener("click", () => this.openManager());
+    this.registerDomEvent(this.statusBar, "click", () => this.openManager());
     this.registerEvent(
       this.app.metadataCache.on("changed", () => this.onVaultChanged())
     );
@@ -211,6 +211,10 @@ class ClubHardwareManagerPlugin extends Plugin {
   onVaultChanged() {
     this.updateStatusBar();
     this.refreshViews();
+    window.setTimeout(() => {
+      this.updateStatusBar();
+      this.refreshViews();
+    }, 250);
   }
 
   refreshViews() {
