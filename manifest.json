@@ -1,0 +1,10 @@
+{
+  "id": "club-hardware-manager",
+  "name": "Club Hardware Manager",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "Bilingual club hardware inventory, lending, returns and project tracking, stored as Markdown.",
+  "author": "yunyunlyk",
+  "authorUrl": "https://github.com/yunyunlyk",
+  "isDesktopOnly": false
+}
