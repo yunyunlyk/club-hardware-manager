@@ -1,0 +1,10 @@
+{
+  "name": "club-hardware-manager",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Bilingual club hardware inventory, lending, returns and project tracking for Obsidian.",
+  "scripts": {
+    "check": "node --check main.js"
+  },
+  "license": "MIT"
+}
