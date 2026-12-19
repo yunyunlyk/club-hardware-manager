@@ -556,6 +556,7 @@ class ClubHardwareManagerPlugin extends Plugin {
       "---",
       "类型: 借还",
       "记录编号: " + data.id,
+      "批次号: " + (data.batchId || data.id),
       "物品编号: " + data.assetId,
       "物品名称: " + yamlStr(data.assetName),
       "物品: " + yamlStr("[[" + data.assetBasename + "]]"),
@@ -586,6 +587,7 @@ class ClubHardwareManagerPlugin extends Plugin {
       "| --- | --- |",
       "| " + this.L("物品", "Item") + " | [[" + data.assetBasename + "]] |",
       "| " + this.L("物品编号", "Asset ID") + " | " + data.assetId + " |",
+      "| " + this.L("批次号", "Batch") + " | " + (data.batchId || data.id) + " |",
       "| " + this.L("借出数量", "Quantity") + " | " + data.qty + " |",
       "| " + this.L("借出日期", "Lent") + " | " + data.lent + " |",
       "| " + this.L("应还日期", "Due") + " | " + data.due + " |",
@@ -675,15 +677,47 @@ class ClubHardwareManagerPlugin extends Plugin {
     return file;
   }
 
-  async createLoan(data) {
+  async createLoanBatch(items, data) {
     await this.ensureRoot();
-    const id = this.nextLoanId();
-    const path = normalizePath(
-      this.loanPath() + "/" + id + " " + safeName(data.borrower + " " + data.assetName) + ".md"
+    const prefix = "JY-" + (obsidian.moment || window.moment)().format("YYYYMMDD") + "-";
+    let max = this._reservedLoanSeq || 0;
+    for (const loan of this.getLoans()) {
+      if (!loan.id.startsWith(prefix)) continue;
+      const n = parseInt(loan.id.slice(prefix.length), 10);
+      if (Number.isFinite(n)) max = Math.max(max, n);
+    }
+    const start = max + 1;
+    this._reservedLoanSeq = start + items.length - 1;
+    const batchId = prefix + String(start).padStart(3, "0");
+    const files = [];
+    let seq = start;
+    for (const item of items) {
+      const id = prefix + String(seq).padStart(3, "0");
+      seq += 1;
+      const path = normalizePath(
+        this.loanPath() + "/" + id + " " + safeName(data.borrower + " " + item.asset.name) + ".md"
+      );
+      const file = await this.app.vault.create(
+        path,
+        this.buildLoanContent({
+          ...data,
+          id,
+          batchId,
+          assetId: item.asset.id,
+          assetName: item.asset.name,
+          assetBasename: item.asset.file.basename,
+          qty: item.qty,
+        })
+      );
+      files.push(file);
+    }
+    new Notice(
+      this.L(
+        "已创建 " + items.length + " 条借还记录（批次 " + batchId + "）。",
+        "Created " + items.length + " loan record(s), batch " + batchId + "."
+      )
     );
-    const file = await this.app.vault.create(path, this.buildLoanContent({ ...data, id }));
-    new Notice(this.L("借还记录已创建：" + id, "Loan created: " + id));
-    return file;
+    return files;
   }
 
   async createProject(data) {
@@ -1201,12 +1235,15 @@ class LoanModal extends Modal {
     this.plugin = plugin;
     this.onDone = onDone;
     this.assets = plugin.derivedAssets();
+    this.assetMap = new Map(this.assets.map((a) => [a.id, a]));
     this.projects = plugin.getProjects();
     this.projectSelect = null;
+    this.assetSelect = null;
+    this.selectedBox = null;
+    this.selected = new Map();
+    if (preselectId) this.selected.set(preselectId, 1);
     this.data = {
-      assetId: preselectId || this.assets.find((a) => a.available > 0)?.id || this.assets[0]?.id || "",
       borrower: "",
-      qty: 1,
       contact: "",
       lent: today(),
       due: today(plugin.settings.defaultLoanDays || 7),
@@ -1226,24 +1263,36 @@ class LoanModal extends Modal {
       new Setting(c).addButton((b) => b.setButtonText(L("关闭", "Close")).onClick(() => this.close()));
       return;
     }
-    const assetMap = new Map(this.assets.map((a) => [a.id, a]));
+    const assetMap = this.assetMap;
     new Setting(c)
-      .setName(L("资产", "Asset"))
-      .addDropdown((d) => {
-        for (const a of this.assets) {
-          d.addOption(a.id, a.id + " · " + a.name + " (" + L("可借", "available") + " " + a.available + ")");
-        }
-        d.setValue(this.data.assetId);
-        d.onChange((v) => (this.data.assetId = v));
-      });
+      .setName(L("资产（可多选）", "Assets (multi-select)"))
+      .setDesc(
+        L(
+          "按住 Ctrl / Cmd 可多选，不限制数量；每项数量在下方单独设置。",
+          "Hold Ctrl / Cmd to select multiple assets; no selection limit. Set each quantity below."
+        )
+      );
+    const assetSelect = c.createEl("select", { cls: "chm-multiselect" });
+    assetSelect.multiple = true;
+    assetSelect.size = Math.min(12, Math.max(5, this.assets.length));
+    this.assetSelect = assetSelect;
+    for (const a of this.assets) {
+      const option = document.createElement("option");
+      option.value = a.id;
+      option.text = a.id + " · " + a.name + " (" + L("可借", "available") + " " + a.available + ")";
+      option.selected = this.selected.has(a.id);
+      assetSelect.appendChild(option);
+    }
+    assetSelect.addEventListener("change", () => {
+      const ids = Array.from(assetSelect.selectedOptions).map((o) => o.value);
+      const next = new Map();
+      for (const id of ids) next.set(id, this.selected.get(id) || 1);
+      this.selected = next;
+      this.renderSelectedItems();
+    });
+    this.selectedBox = c.createDiv({ cls: "chm-selected-list" });
+    this.renderSelectedItems();
     new Setting(c).setName(L("借用人", "Borrower")).addText((t) => t.onChange((v) => (this.data.borrower = v)));
-    new Setting(c)
-      .setName(L("数量", "Quantity"))
-      .addText((t) => {
-        t.inputEl.type = "number";
-        t.setValue("1");
-        t.onChange((v) => (this.data.qty = Math.max(1, Number(v) || 1)));
-      });
     new Setting(c).setName(L("联系方式", "Contact")).addText((t) => t.onChange((v) => (this.data.contact = v)));
     new Setting(c)
       .setName(L("借出日期", "Lent"))
@@ -1282,19 +1331,19 @@ class LoanModal extends Modal {
             new Notice(L("借用人不能为空。", "Borrower is required."));
             return;
           }
-          const asset = assetMap.get(this.data.assetId);
-          if (!asset) {
-            new Notice(L("请选择资产。", "Choose an asset."));
+          const items = [];
+          for (const [id, qty] of this.selected) {
+            const asset = assetMap.get(id);
+            if (asset) items.push({ asset, qty: Math.max(1, Number(qty) || 1) });
+          }
+          if (!items.length) {
+            new Notice(L("请至少选择一项资产。", "Choose at least one asset."));
             return;
           }
           const project = this.projects.find((p) => p.id === this.data.projectId);
           try {
-            await this.plugin.createLoan({
-              assetId: asset.id,
-              assetName: asset.name,
-              assetBasename: asset.file.basename,
+            await this.plugin.createLoanBatch(items, {
               borrower: this.data.borrower,
-              qty: this.data.qty,
               contact: this.data.contact,
               lent: this.data.lent,
               due: this.data.due,
@@ -1312,6 +1361,46 @@ class LoanModal extends Modal {
         })
       )
       .addButton((b) => b.setButtonText(L("取消", "Cancel")).onClick(() => this.close()));
+  }
+
+  renderSelectedItems() {
+    if (!this.selectedBox) return;
+    const L = (zh, en) => this.plugin.L(zh, en);
+    this.selectedBox.empty();
+    if (!this.selected.size) {
+      this.selectedBox.createEl("p", {
+        cls: "chm-muted",
+        text: L("尚未选择资产。按住 Ctrl / Cmd 可多选。", "No assets selected yet. Hold Ctrl / Cmd to select multiple."),
+      });
+      return;
+    }
+    for (const [id, qty] of this.selected) {
+      const asset = this.assetMap.get(id);
+      if (!asset) continue;
+      const row = this.selectedBox.createDiv({ cls: "chm-selected-row" });
+      row.createSpan({
+        cls: "chm-selected-name",
+        text: asset.id + " · " + asset.name + " (" + L("可借", "available") + " " + asset.available + ")",
+      });
+      const input = row.createEl("input", { cls: "chm-qty", type: "number" });
+      input.min = "1";
+      input.value = String(qty);
+      input.addEventListener("change", () => {
+        const value = Math.max(1, Number(input.value) || 1);
+        this.selected.set(id, value);
+        input.value = String(value);
+      });
+      const remove = row.createEl("button", { text: L("移除", "Remove"), cls: "chm-row-btn" });
+      remove.addEventListener("click", () => {
+        const option = Array.from(this.assetSelect.options).find((o) => o.value === id);
+        if (option) option.selected = false;
+        const ids = Array.from(this.assetSelect.selectedOptions).map((o) => o.value);
+        const next = new Map();
+        for (const selectedId of ids) next.set(selectedId, this.selected.get(selectedId) || 1);
+        this.selected = next;
+        this.renderSelectedItems();
+      });
+    }
   }
 
   refreshProjectOptions(selected, created) {
