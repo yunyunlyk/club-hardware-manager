@@ -692,7 +692,7 @@ class ClubHardwareManagerPlugin extends Plugin {
     const path = normalizePath(this.projectPath() + "/" + id + " " + safeName(data.name) + ".md");
     const file = await this.app.vault.create(path, this.buildProjectContent({ ...data, id }));
     new Notice(this.L("作品已创建：" + id, "Project created: " + id));
-    return file;
+    return { file, id };
   }
 
   async returnLoan(loan, qty, condition, handler, note) {
@@ -1202,6 +1202,7 @@ class LoanModal extends Modal {
     this.onDone = onDone;
     this.assets = plugin.derivedAssets();
     this.projects = plugin.getProjects();
+    this.projectSelect = null;
     this.data = {
       assetId: preselectId || this.assets.find((a) => a.available > 0)?.id || this.assets[0]?.id || "",
       borrower: "",
@@ -1253,12 +1254,25 @@ class LoanModal extends Modal {
     new Setting(c).setName(L("用途", "Purpose")).addText((t) => t.onChange((v) => (this.data.purpose = v)));
     new Setting(c)
       .setName(L("关联作品", "Project"))
+      .setDesc(
+        this.projects.length
+          ? L("可以选择已有作品，也可以直接新建。", "Pick an existing project or create one here.")
+          : L("当前还没有作品；点右侧「新建作品」创建。", "No projects yet. Use “New project” on the right.")
+      )
       .addDropdown((d) => {
+        this.projectSelect = d;
         d.addOption("", L("不关联", "None"));
         for (const p of this.projects) d.addOption(p.id, p.id + " · " + p.name);
         d.setValue("");
         d.onChange((v) => (this.data.projectId = v));
-      });
+      })
+      .addButton((b) =>
+        b.setButtonText(L("新建作品", "New project")).onClick(() => {
+          new ProjectModal(this.app, this.plugin, null, (created) => {
+            this.refreshProjectOptions(created?.id || "", created);
+          }).open();
+        })
+      );
     new Setting(c).setName(L("经办人", "Handler")).addText((t) => t.onChange((v) => (this.data.handler = v)));
     new Setting(c).setName(L("备注", "Note")).addText((t) => t.onChange((v) => (this.data.note = v)));
     new Setting(c)
@@ -1298,6 +1312,24 @@ class LoanModal extends Modal {
         })
       )
       .addButton((b) => b.setButtonText(L("取消", "Cancel")).onClick(() => this.close()));
+  }
+
+  refreshProjectOptions(selected, created) {
+    if (!this.projectSelect) return;
+    const L = (zh, en) => this.plugin.L(zh, en);
+    this.projects = this.plugin.getProjects();
+    if (selected && created?.file && !this.projects.some((p) => p.id === selected)) {
+      this.projects.push({ id: selected, name: created.name || selected, file: created.file });
+    }
+    const selectEl = this.projectSelect.selectEl;
+    while (selectEl.firstChild) selectEl.removeChild(selectEl.firstChild);
+    this.projectSelect.addOption("", L("不关联", "None"));
+    for (const p of this.projects) {
+      this.projectSelect.addOption(p.id, p.id + " · " + p.name);
+    }
+    const valid = selected && this.projects.some((p) => p.id === selected);
+    this.projectSelect.setValue(valid ? selected : "");
+    this.data.projectId = valid ? selected : "";
   }
 
   onClose() {
@@ -1434,6 +1466,7 @@ class ProjectModal extends Modal {
             return;
           }
           try {
+            let result;
             if (this.project) {
               await this.app.fileManager.processFrontMatter(this.project.file, (fm) => {
                 fm["名称"] = this.data.name;
@@ -1444,11 +1477,13 @@ class ProjectModal extends Modal {
                 fm["简介"] = this.data.desc;
               });
               new Notice(L("作品已更新。", "Project updated."));
+              result = { file: this.project.file, id: this.project.id, name: this.data.name };
             } else {
-              await this.plugin.createProject(this.data);
+              result = await this.plugin.createProject(this.data);
+              result.name = this.data.name;
             }
             this.close();
-            this.onDone?.();
+            this.onDone?.(result);
           } catch (e) {
             new Notice(String(e.message || e));
           }
