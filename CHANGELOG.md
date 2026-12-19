@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1 — 2026-12-19
+
+- Loan dialog: add a **New project** button next to the project dropdown.
+- After creating a project from the loan dialog, it is selected automatically.
+- Project dropdown now shows a helpful hint when no projects exist yet.
+
 ## 0.1.0 — 2026-12-05
 
 Initial public release.
