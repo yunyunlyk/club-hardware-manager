@@ -4,7 +4,7 @@ A bilingual Obsidian plugin for club hardware inventory, lending, returns and pr
 
 一个中英双语的 Obsidian 社团硬件管理插件：资产、借还、作品全部存成普通 Markdown 笔记，不依赖外部数据库。
 
-**Version / 版本：0.1.0**
+**Version / 版本：0.1.1**
 
 ---
 
@@ -24,7 +24,7 @@ A bilingual Obsidian plugin for club hardware inventory, lending, returns and pr
 
 #### From Obsidian Community Plugins
 
-Not submitted yet in 0.1.0. Once listed, search for **Club Hardware Manager** in `Settings → Community plugins → Browse`.
+Not submitted yet in 0.1.1. Once listed, search for **Club Hardware Manager** in `Settings → Community plugins → Browse`.
 
 #### With BRAT
 
@@ -83,7 +83,7 @@ The export modal writes UTF-8 CSV (with BOM) or Markdown into the export folder.
 
 ### Development
 
-This 0.1.0 release is intentionally dependency-free: `main.js` is plain CommonJS, loaded directly by Obsidian. No build step is required.
+This 0.1.1 release is intentionally dependency-free: `main.js` is plain CommonJS, loaded directly by Obsidian. No build step is required.
 
 ```bash
 node --check main.js
@@ -111,7 +111,7 @@ MIT. See [LICENSE](LICENSE).
 
 #### Obsidian 社区插件市场
 
-0.1.0 还没有提交到官方目录。上架后可在 `设置 → 第三方插件 → 浏览` 搜索 **Club Hardware Manager**。
+0.1.1 还没有提交到官方目录。上架后可在 `设置 → 第三方插件 → 浏览` 搜索 **Club Hardware Manager**。
 
 #### 用 BRAT
 
@@ -170,7 +170,7 @@ MIT. See [LICENSE](LICENSE).
 
 ### 开发
 
-0.1.0 故意做成零依赖：`main.js` 是普通 CommonJS，Obsidian 直接加载，不需要构建。
+0.1.1 故意做成零依赖：`main.js` 是普通 CommonJS，Obsidian 直接加载，不需要构建。
 
 ```bash
 node --check main.js
